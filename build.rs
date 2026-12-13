@@ -83,7 +83,12 @@ fn git_describe_version(srcdir: &std::path::Path) -> String {
         .output()
         .ok()
         .filter(|o| o.status.success())
-        .and_then(|o| std::str::from_utf8(&o.stdout).ok().map(str::trim).map(str::to_string))
+        .and_then(|o| {
+            std::str::from_utf8(&o.stdout)
+                .ok()
+                .map(str::trim)
+                .map(str::to_string)
+        })
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| FALLBACK.to_string())
 }
