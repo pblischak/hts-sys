@@ -177,6 +177,8 @@ fn main() {
         }
     }
 
+    let use_s3 = env::var("CARGO_FEATURE_S3").is_ok();
+
     let use_curl = env::var("CARGO_FEATURE_CURL").is_ok();
     if use_curl {
         if let Ok(inc) = env::var("DEP_CURL_INCLUDE").map(PathBuf::from) {
@@ -186,15 +188,20 @@ fn main() {
             cfg.file("htslib/hfile_libcurl.c");
             println!("cargo:rerun-if-changed=htslib/hfile_libcurl.c");
 
-            if target_os == "macos" {
-                // Use builtin MacOS CommonCrypto HMAC
-                config_lines.push("#define HAVE_COMMONCRYPTO 1");
-            } else if let Ok(inc) = env::var("DEP_OPENSSL_INCLUDE").map(PathBuf::from) {
-                // Must use hmac from libcrypto in openssl
-                cfg.include(inc);
-                config_lines.push("#define HAVE_HMAC 1");
-            } else {
-                panic!("No OpenSSL dependency -- need OpenSSL includes");
+            // HMAC is only needed for Amazon S3's request signing, not for
+            // plain curl-based http(s)/ftp access, so only require it when
+            // the s3 feature is actually enabled.
+            if use_s3 {
+                if target_os == "macos" {
+                    // Use builtin MacOS CommonCrypto HMAC
+                    config_lines.push("#define HAVE_COMMONCRYPTO 1");
+                } else if let Ok(inc) = env::var("DEP_OPENSSL_INCLUDE").map(PathBuf::from) {
+                    // Must use hmac from libcrypto in openssl
+                    cfg.include(inc);
+                    config_lines.push("#define HAVE_HMAC 1");
+                } else {
+                    panic!("No OpenSSL dependency -- need OpenSSL includes");
+                }
             }
         }
     }
@@ -206,7 +213,6 @@ fn main() {
         println!("cargo:rerun-if-changed=htslib/hfile_gcs.c");
     }
 
-    let use_s3 = env::var("CARGO_FEATURE_S3").is_ok();
     if use_s3 {
         config_lines.push("#define ENABLE_S3 1");
         cfg.file("htslib/hfile_s3.c");
