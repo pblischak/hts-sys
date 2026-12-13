@@ -193,7 +193,7 @@ jobs:
             make
 
       - name: Test
-        run: cargo test --verbose
+        run: cargo test --verbose --jobs 1
 
 #  Testing-OSX-MUSL-BigSur:
 #   needs: Formatting
