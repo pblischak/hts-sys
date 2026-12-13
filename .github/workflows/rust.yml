@@ -190,11 +190,10 @@ jobs:
             mingw-w64-x86_64-xz
             mingw-w64-x86_64-pkg-config
             mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-openssl
             make
 
       - name: Test
-        run: cargo test
+        run: cargo test --verbose
 
 #  Testing-OSX-MUSL-BigSur:
 #   needs: Formatting
