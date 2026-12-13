@@ -69,6 +69,25 @@ const FILES: &[&str] = &[
     "htscodecs/htscodecs/utils.c",
 ];
 
+/// Mirrors htslib/version.sh's fallback-version logic without shelling out
+/// to it as a POSIX shell script, since `Command` can't execute one
+/// directly on Windows.
+fn git_describe_version(srcdir: &std::path::Path) -> String {
+    const FALLBACK: &str = "1.23";
+    if !srcdir.join(".git").exists() {
+        return FALLBACK.to_string();
+    }
+    std::process::Command::new("git")
+        .args(["describe", "--always", "--match", "[0-9].[0-9]*", "--dirty"])
+        .current_dir(srcdir)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| std::str::from_utf8(&o.stdout).ok().map(str::trim).map(str::to_string))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| FALLBACK.to_string())
+}
+
 fn main() {
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
     let htslib_copy = out.join("htslib");
@@ -224,10 +243,11 @@ fn main() {
 
     // write out version.h
     {
-        let version = std::process::Command::new(out.join("htslib").join("version.sh"))
-            .output()
-            .expect("failed to execute process");
-        let version_str = std::str::from_utf8(&version.stdout).unwrap().trim();
+        // htslib's own version.sh is a POSIX shell script; `Command` can't
+        // execute it directly on Windows ("%1 is not a valid Win32
+        // application"), so replicate its logic here instead of shelling
+        // out to it.
+        let version_str = git_describe_version(&htslib);
 
         let mut f = std::fs::File::create(out.join("htslib").join("version.h")).unwrap();
         writeln!(&mut f, "#define HTS_VERSION_TEXT \"{}\"", version_str).unwrap();
