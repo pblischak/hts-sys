@@ -192,8 +192,26 @@ jobs:
             mingw-w64-x86_64-cmake
             make
 
+      - name: Install CC logging wrapper
+        run: |
+          cat > /tmp/cc-wrapper.sh <<'WRAPPER'
+          #!/usr/bin/env bash
+          echo "=== gcc $*" >> /tmp/cc-wrapper.log
+          /mingw64/bin/gcc.exe "$@" >>/tmp/cc-wrapper.log 2>&1
+          rc=$?
+          echo "=== exit $rc" >> /tmp/cc-wrapper.log
+          exit $rc
+          WRAPPER
+          chmod +x /tmp/cc-wrapper.sh
+
       - name: Test
+        env:
+          CC: /tmp/cc-wrapper.sh
         run: cargo test --verbose --jobs 1
+
+      - name: Show CC wrapper log
+        if: always()
+        run: cat /tmp/cc-wrapper.log || true
 
 #  Testing-OSX-MUSL-BigSur:
 #   needs: Formatting
