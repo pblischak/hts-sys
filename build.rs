@@ -156,6 +156,25 @@ fn main() {
     if target_os == "windows" && target_env == "gnu" {
         lib_list += " -lregex";
         println!("cargo:rustc-link-lib=static=regex");
+
+        // rustc needs an explicit -L to find libregex.a itself (it doesn't
+        // inherit gcc's default search dirs); ask gcc to resolve the path,
+        // since gcc reports it in native Windows form, sidestepping any
+        // MSYS POSIX-path translation issues with a literal "/mingw64/lib".
+        let output = cfg
+            .get_compiler()
+            .to_command()
+            .arg("-print-file-name=libregex.a")
+            .output()
+            .expect("failed to run compiler to locate libregex.a");
+        let path = String::from_utf8(output.stdout)
+            .expect("non-utf8 output from -print-file-name=libregex.a");
+        let path = PathBuf::from(path.trim());
+        let dir = path
+            .parent()
+            .filter(|_| path.is_absolute())
+            .unwrap_or_else(|| panic!("compiler could not locate libregex.a: {:?}", path));
+        println!("cargo:rustc-link-search=native={}", dir.display());
     }
 
     let use_bzip2 = env::var("CARGO_FEATURE_BZIP2").is_ok();
