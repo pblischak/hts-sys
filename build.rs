@@ -147,9 +147,15 @@ fn main() {
     // read-group/sample-name filtering. That's part of libc on Linux/macOS,
     // but MinGW-w64's CRT doesn't ship regex.h, so on the GNU Windows target
     // link against MSYS2's libsystre (a TRE-based POSIX regex shim),
-    // installed via the mingw-w64-x86_64-libsystre pacman package.
+    // installed via the mingw-w64-x86_64-libsystre pacman package. That
+    // package ships both libregex.dll.a (import lib) and libregex.a (static
+    // archive); `kind=static` makes rustc pass GNU ld's `-l:libregex.a`
+    // form, which names the static archive explicitly instead of letting
+    // `-lregex` resolve ambiguously to the import lib, so the final binary
+    // doesn't depend on libsystre-0.dll at runtime.
     if target_os == "windows" && target_env == "gnu" {
         lib_list += " -lregex";
+        println!("cargo:rustc-link-lib=static=regex");
     }
 
     let use_bzip2 = env::var("CARGO_FEATURE_BZIP2").is_ok();
