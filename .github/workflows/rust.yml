@@ -196,24 +196,6 @@ jobs:
       - name: Test
         run: cargo test --verbose
 
-      # TEMPORARY: verifies the regex shim linked statically (no runtime
-      # dependency on libsystre-0.dll). Revert alongside the temp probe
-      # test in src/lib.rs once confirmed. curl disabled here because
-      # curl-sys's own native-lib flags don't reach this crate's final
-      # link at all (a separate, pre-existing bug, out of scope here).
-      - name: Check regex linked statically
-        run: |
-          set -e
-          cargo test --no-default-features --features bzip2,lzma --verbose
-          bin=$(find target/debug/deps -maxdepth 1 -name 'hts_sys-*.exe' -newer Cargo.toml | head -n1)
-          echo "Inspecting: $bin"
-          objdump -p "$bin" | grep -i 'DLL Name' | tee /tmp/dlls.txt
-          if grep -qi 'systre' /tmp/dlls.txt; then
-            echo "FAIL: binary still depends on libsystre DLL"
-            exit 1
-          fi
-          echo "OK: no libsystre DLL dependency"
-
 #  Testing-OSX-MUSL-BigSur:
 #   needs: Formatting
 #   runs-on: macOS-11.0
