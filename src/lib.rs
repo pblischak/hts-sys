@@ -20,3 +20,14 @@ extern crate lzma_sys;
 
 // include on-the-fly generated bindings
 include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
+
+// TEMPORARY: forces sam.o (and its regcomp/regexec/regfree references) into
+// the link, to verify the static regex linking actually resolves at link
+// time on the mingw/GNU Windows target. Never executed; just referenced as
+// a value so the linker can't drop the symbol. Revert after verifying.
+#[cfg(test)]
+#[test]
+fn temp_probe_sam_o_links() {
+    let _ptr = sam_read1
+        as unsafe extern "C" fn(*mut samFile, *mut sam_hdr_t, *mut bam1_t) -> ::std::os::raw::c_int;
+}
