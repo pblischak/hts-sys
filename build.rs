@@ -152,10 +152,15 @@ fn main() {
     // archive); `kind=static` makes rustc pass GNU ld's `-l:libregex.a`
     // form, which names the static archive explicitly instead of letting
     // `-lregex` resolve ambiguously to the import lib, so the final binary
-    // doesn't depend on libsystre-0.dll at runtime.
+    // doesn't depend on libsystre-0.dll at runtime. The actual
+    // rustc-link-lib/-search directives are emitted after cfg.compile("hts")
+    // below: GNU ld resolves symbols strictly left-to-right and won't
+    // backtrack, so -lregex must come after -lhts on the link line, or
+    // sam.o's regcomp/regexec/regfree references (pulled in by -lhts) are
+    // already-undefined by the time -lregex would have been scanned.
+    let mut regex_lib_dir: Option<PathBuf> = None;
     if target_os == "windows" && target_env == "gnu" {
         lib_list += " -lregex";
-        println!("cargo:rustc-link-lib=static=regex");
 
         // rustc needs an explicit -L to find libregex.a itself (it doesn't
         // inherit gcc's default search dirs); ask gcc to resolve the path,
@@ -174,7 +179,7 @@ fn main() {
             .parent()
             .filter(|_| path.is_absolute())
             .unwrap_or_else(|| panic!("compiler could not locate libregex.a: {:?}", path));
-        println!("cargo:rustc-link-search=native={}", dir.display());
+        regex_lib_dir = Some(dir.to_path_buf());
     }
 
     let use_bzip2 = env::var("CARGO_FEATURE_BZIP2").is_ok();
@@ -331,6 +336,11 @@ fn main() {
     cfg.file("wrapper.c");
     cfg.cargo_warnings(false);
     cfg.compile("hts");
+
+    if let Some(dir) = regex_lib_dir {
+        println!("cargo:rustc-link-search=native={}", dir.display());
+        println!("cargo:rustc-link-lib=static=regex");
+    }
 
     // If bindgen is enabled, use it
     #[cfg(feature = "bindgen")]
