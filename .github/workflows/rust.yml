@@ -190,6 +190,7 @@ jobs:
             mingw-w64-x86_64-xz
             mingw-w64-x86_64-pkg-config
             mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-libsystre
             make
 
       - name: Install CC logging wrapper

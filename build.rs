@@ -105,6 +105,7 @@ fn main() {
     // In build.rs cfg(target_os) does not give the target when cross-compiling;
     // instead use the environment variable supplied by cargo, which does.
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap();
+    let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
 
     let mut cfg = cc::Build::new();
     let mut lib_list = "".to_string();
@@ -140,6 +141,15 @@ fn main() {
     // own vendored, portable implementation (htslib/os/rand.c) instead.
     if target_os != "windows" {
         config_lines.push("#define HAVE_DRAND48 1");
+    }
+
+    // sam.c unconditionally uses POSIX regex (regcomp/regexec/regfree) for
+    // read-group/sample-name filtering. That's part of libc on Linux/macOS,
+    // but MinGW-w64's CRT doesn't ship regex.h, so on the GNU Windows target
+    // link against MSYS2's libsystre (a TRE-based POSIX regex shim),
+    // installed via the mingw-w64-x86_64-libsystre pacman package.
+    if target_os == "windows" && target_env == "gnu" {
+        lib_list += " -lregex";
     }
 
     let use_bzip2 = env::var("CARGO_FEATURE_BZIP2").is_ok();
