@@ -194,7 +194,7 @@ jobs:
 
       - name: Install CC logging wrapper
         run: |
-          cat > /tmp/cc-wrapper.sh <<'WRAPPER'
+          cat > /tmp/cc-wrapper-inner.sh <<'WRAPPER'
           #!/usr/bin/env bash
           echo "=== gcc $*" >> /tmp/cc-wrapper.log
           /mingw64/bin/gcc.exe "$@" >>/tmp/cc-wrapper.log 2>&1
@@ -202,11 +202,15 @@ jobs:
           echo "=== exit $rc" >> /tmp/cc-wrapper.log
           exit $rc
           WRAPPER
-          chmod +x /tmp/cc-wrapper.sh
+          chmod +x /tmp/cc-wrapper-inner.sh
+          cat > /tmp/cc-wrapper.bat <<'BATCH'
+          @echo off
+          bash "/tmp/cc-wrapper-inner.sh" %*
+          BATCH
 
       - name: Test
         env:
-          CC: /tmp/cc-wrapper.sh
+          CC: /tmp/cc-wrapper.bat
         run: cargo test --verbose --jobs 1
 
       - name: Show CC wrapper log
