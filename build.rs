@@ -219,6 +219,15 @@ fn main() {
 
     let use_s3 = env::var("CARGO_FEATURE_S3").is_ok();
 
+    // Like the regex case above, curl-sys's own `cargo:rustc-link-lib=curl`
+    // (and on Windows, the ws2_32/crypt32/etc. it needs) land wherever
+    // Cargo places curl-sys's native-link directives relative to hts-sys's
+    // own -lhts, which can be too early for GNU ld's single left-to-right
+    // pass to resolve hfile_libcurl.c's references to curl_easy_setopt and
+    // friends. So re-emit them ourselves after cfg.compile("hts") below,
+    // using curl-sys's own published root (DEP_CURL_ROOT) to find where it
+    // placed libcurl.a.
+    let mut curl_lib_dir: Option<PathBuf> = None;
     let use_curl = env::var("CARGO_FEATURE_CURL").is_ok();
     if use_curl {
         if let Ok(inc) = env::var("DEP_CURL_INCLUDE").map(PathBuf::from) {
@@ -227,6 +236,12 @@ fn main() {
             config_lines.push("#define HAVE_LIBCURL 1");
             cfg.file("htslib/hfile_libcurl.c");
             println!("cargo:rerun-if-changed=htslib/hfile_libcurl.c");
+
+            if target_os == "windows" && target_env == "gnu" {
+                if let Ok(root) = env::var("DEP_CURL_ROOT").map(PathBuf::from) {
+                    curl_lib_dir = Some(root.join("build"));
+                }
+            }
 
             // HMAC is only needed for Amazon S3's request signing, not for
             // plain curl-based http(s)/ftp access, so only require it when
@@ -340,6 +355,19 @@ fn main() {
     if let Some(dir) = regex_lib_dir {
         println!("cargo:rustc-link-search=native={}", dir.display());
         println!("cargo:rustc-link-lib=static=regex");
+    }
+
+    if let Some(dir) = curl_lib_dir {
+        println!("cargo:rustc-link-search=native={}", dir.display());
+        println!("cargo:rustc-link-lib=static=curl");
+        // libcurl.a itself needs these; re-emit them here too so they land
+        // after -lcurl on the link line, for the same reason as above.
+        println!("cargo:rustc-link-lib=ws2_32");
+        println!("cargo:rustc-link-lib=crypt32");
+        println!("cargo:rustc-link-lib=iphlpapi");
+        println!("cargo:rustc-link-lib=advapi32");
+        println!("cargo:rustc-link-lib=secur32");
+        println!("cargo:rustc-link-lib=bcrypt");
     }
 
     // If bindgen is enabled, use it
