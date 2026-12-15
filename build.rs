@@ -429,14 +429,26 @@ fn main() {
     // If bindgen is enabled, use it
     #[cfg(feature = "bindgen")]
     {
-        bindgen::Builder::default()
+        let mut builder = bindgen::Builder::default()
             .header("wrapper.h")
             .layout_tests(false)
             .rust_target(bindgen::RustTarget::stable(56, 0).unwrap())
             .rust_edition(bindgen::RustEdition::Edition2021)
             .generate_comments(false)
             .blocklist_function("strtold")
-            .blocklist_type("max_align_t")
+            .blocklist_type("max_align_t");
+
+        if target_os == "windows" && target_env == "gnu" {
+            // Recent mingw-w64 headers declare some functions using C23's
+            // `[[attr]]` attribute syntax. Clang only parses that syntax in
+            // C mode when the selected language standard supports it;
+            // without this, libclang misreads `[[` as two array subscripts
+            // at file scope, producing errors like "expected ';' after top
+            // level declarator" in stdlib.h / _mingw_process.h.
+            builder = builder.clang_arg("-std=gnu2x");
+        }
+
+        builder
             .generate()
             .expect("Unable to generate bindings.")
             .write_to_file(out.join("bindings.rs"))
