@@ -439,13 +439,29 @@ fn main() {
             .blocklist_type("max_align_t");
 
         if target_os == "windows" && target_env == "gnu" {
-            // Recent mingw-w64 headers declare some functions using C23's
-            // `[[attr]]` attribute syntax. Clang only parses that syntax in
-            // C mode when the selected language standard supports it;
-            // without this, libclang misreads `[[` as two array subscripts
-            // at file scope, producing errors like "expected ';' after top
-            // level declarator" in stdlib.h / _mingw_process.h.
-            builder = builder.clang_arg("-std=gnu2x");
+            // By default clang reports itself as a much older GCC (4.2.1)
+            // for __GNUC__/__GNUC_MINOR__ compatibility purposes. mingw-w64's
+            // headers gate attribute macros like __MINGW_ATTRIB_NORETURN on
+            // __GNUC__/__GNUC_MINOR__ version checks that assume a modern
+            // GCC; under clang's old compat version those checks fall
+            // through with no fallback, leaving the macro completely
+            // undefined. The raw, unexpanded macro name then sits where a
+            // `;` is expected, producing errors like "expected ';' after
+            // top level declarator" in stdlib.h / _mingw_process.h. Tell
+            // clang to report the real, installed mingw-w64 GCC's version
+            // instead, so these checks take the branch GCC itself would.
+            if let Ok(output) = std::process::Command::new("gcc")
+                .arg("-dumpfullversion")
+                .output()
+            {
+                if output.status.success() {
+                    let version = String::from_utf8_lossy(&output.stdout);
+                    let version = version.trim();
+                    if !version.is_empty() {
+                        builder = builder.clang_arg(format!("-fgnuc-version={}", version));
+                    }
+                }
+            }
         }
 
         builder
