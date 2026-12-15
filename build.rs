@@ -158,28 +158,41 @@ fn main() {
     // backtrack, so -lregex must come after -lhts on the link line, or
     // sam.o's regcomp/regexec/regfree references (pulled in by -lhts) are
     // already-undefined by the time -lregex would have been scanned.
-    let mut regex_lib_dir: Option<PathBuf> = None;
-    if target_os == "windows" && target_env == "gnu" {
-        lib_list += " -lregex";
-
-        // rustc needs an explicit -L to find libregex.a itself (it doesn't
-        // inherit gcc's default search dirs); ask gcc to resolve the path,
-        // since gcc reports it in native Windows form, sidestepping any
-        // MSYS POSIX-path translation issues with a literal "/mingw64/lib".
+    // Resolves a static lib's directory via gcc -print-file-name, since
+    // rustc needs an explicit -L to find it (it doesn't inherit gcc's
+    // default search dirs) and gcc reports the path in native Windows form,
+    // sidestepping any MSYS POSIX-path translation issues with a literal
+    // "/mingw64/lib". Returns None if gcc can't find the file (it then just
+    // echoes the bare filename back, which isn't an absolute path).
+    let resolve_lib_dir = |cfg: &cc::Build, filename: &str| -> Option<PathBuf> {
         let output = cfg
             .get_compiler()
             .to_command()
-            .arg("-print-file-name=libregex.a")
+            .arg(format!("-print-file-name={}", filename))
             .output()
-            .expect("failed to run compiler to locate libregex.a");
+            .unwrap_or_else(|e| panic!("failed to run compiler to locate {}: {}", filename, e));
         let path = String::from_utf8(output.stdout)
-            .expect("non-utf8 output from -print-file-name=libregex.a");
+            .unwrap_or_else(|_| panic!("non-utf8 output from -print-file-name={}", filename));
         let path = PathBuf::from(path.trim());
-        let dir = path
-            .parent()
-            .filter(|_| path.is_absolute())
-            .unwrap_or_else(|| panic!("compiler could not locate libregex.a: {:?}", path));
-        regex_lib_dir = Some(dir.to_path_buf());
+        if !path.is_absolute() {
+            return None;
+        }
+        path.parent().map(|p| p.to_path_buf())
+    };
+
+    let mut regex_lib_dir: Option<PathBuf> = None;
+    // MSYS2's libsystre (the TRE-based POSIX regex shim) itself links
+    // against libtre, so resolving just libregex.a isn't enough -- its own
+    // undefined references to tre_regcomp/tre_regexec/etc. need -ltre too.
+    let mut tre_lib_dir: Option<PathBuf> = None;
+    if target_os == "windows" && target_env == "gnu" {
+        lib_list += " -lregex";
+
+        regex_lib_dir = Some(
+            resolve_lib_dir(&cfg, "libregex.a")
+                .unwrap_or_else(|| panic!("compiler could not locate libregex.a")),
+        );
+        tre_lib_dir = resolve_lib_dir(&cfg, "libtre.a");
     }
 
     let use_bzip2 = env::var("CARGO_FEATURE_BZIP2").is_ok();
@@ -236,6 +249,15 @@ fn main() {
             config_lines.push("#define HAVE_LIBCURL 1");
             cfg.file("htslib/hfile_libcurl.c");
             println!("cargo:rerun-if-changed=htslib/hfile_libcurl.c");
+
+            // curl.h's CURL_EXTERN macro defaults to __declspec(dllimport)
+            // on Windows unless CURL_STATICLIB is defined, which makes
+            // hfile_libcurl.o reference the `__imp_curl_*` DLL-import thunks
+            // instead of the plain `curl_*` symbols that curl-sys's static
+            // libcurl.a actually defines -- those never resolve, regardless
+            // of link order. CURL_STATICLIB is a no-op on non-Windows, where
+            // CURL_EXTERN is empty either way.
+            cfg.define("CURL_STATICLIB", None);
 
             if target_os == "windows" && target_env == "gnu" {
                 if let Ok(root) = env::var("DEP_CURL_ROOT").map(PathBuf::from) {
@@ -355,6 +377,11 @@ fn main() {
     if let Some(dir) = regex_lib_dir {
         println!("cargo:rustc-link-search=native={}", dir.display());
         println!("cargo:rustc-link-lib=static=regex");
+    }
+
+    if let Some(dir) = tre_lib_dir {
+        println!("cargo:rustc-link-search=native={}", dir.display());
+        println!("cargo:rustc-link-lib=static=tre");
     }
 
     if let Some(dir) = curl_lib_dir {
