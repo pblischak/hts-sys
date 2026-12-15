@@ -185,6 +185,9 @@ fn main() {
     // against libtre, so resolving just libregex.a isn't enough -- its own
     // undefined references to tre_regcomp/tre_regexec/etc. need -ltre too.
     let mut tre_lib_dir: Option<PathBuf> = None;
+    // And libtre's regerror.c calls gettext() for translated error strings,
+    // pulling in MSYS2's libintl (gettext) in turn.
+    let mut intl_lib: Option<(PathBuf, bool)> = None; // (dir, is_static)
     if target_os == "windows" && target_env == "gnu" {
         lib_list += " -lregex";
 
@@ -193,6 +196,11 @@ fn main() {
                 .unwrap_or_else(|| panic!("compiler could not locate libregex.a")),
         );
         tre_lib_dir = resolve_lib_dir(&cfg, "libtre.a");
+        // MSYS2 only ships libintl as a DLL (no static libintl.a), so fall
+        // back to its import library if the static one isn't there.
+        intl_lib = resolve_lib_dir(&cfg, "libintl.a")
+            .map(|dir| (dir, true))
+            .or_else(|| resolve_lib_dir(&cfg, "libintl.dll.a").map(|dir| (dir, false)));
     }
 
     let use_bzip2 = env::var("CARGO_FEATURE_BZIP2").is_ok();
@@ -382,6 +390,14 @@ fn main() {
     if let Some(dir) = tre_lib_dir {
         println!("cargo:rustc-link-search=native={}", dir.display());
         println!("cargo:rustc-link-lib=static=tre");
+    }
+
+    if let Some((dir, is_static)) = intl_lib {
+        println!("cargo:rustc-link-search=native={}", dir.display());
+        println!(
+            "cargo:rustc-link-lib={}intl",
+            if is_static { "static=" } else { "" }
+        );
     }
 
     if let Some(dir) = curl_lib_dir {
