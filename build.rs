@@ -186,8 +186,10 @@ fn main() {
     // undefined references to tre_regcomp/tre_regexec/etc. need -ltre too.
     let mut tre_lib_dir: Option<PathBuf> = None;
     // And libtre's regerror.c calls gettext() for translated error strings,
-    // pulling in MSYS2's libintl (gettext) in turn.
+    // pulling in MSYS2's libintl (gettext) in turn, which itself calls
+    // iconv() and so pulls in MSYS2's libiconv.
     let mut intl_lib: Option<(PathBuf, bool)> = None; // (dir, is_static)
+    let mut iconv_lib: Option<(PathBuf, bool)> = None; // (dir, is_static)
     if target_os == "windows" && target_env == "gnu" {
         lib_list += " -lregex";
 
@@ -196,11 +198,14 @@ fn main() {
                 .unwrap_or_else(|| panic!("compiler could not locate libregex.a")),
         );
         tre_lib_dir = resolve_lib_dir(&cfg, "libtre.a");
-        // MSYS2 only ships libintl as a DLL (no static libintl.a), so fall
-        // back to its import library if the static one isn't there.
+        // MSYS2 only ships libintl/libiconv as DLLs (no static .a), so fall
+        // back to their import libraries if the static ones aren't there.
         intl_lib = resolve_lib_dir(&cfg, "libintl.a")
             .map(|dir| (dir, true))
             .or_else(|| resolve_lib_dir(&cfg, "libintl.dll.a").map(|dir| (dir, false)));
+        iconv_lib = resolve_lib_dir(&cfg, "libiconv.a")
+            .map(|dir| (dir, true))
+            .or_else(|| resolve_lib_dir(&cfg, "libiconv.dll.a").map(|dir| (dir, false)));
     }
 
     let use_bzip2 = env::var("CARGO_FEATURE_BZIP2").is_ok();
@@ -396,6 +401,14 @@ fn main() {
         println!("cargo:rustc-link-search=native={}", dir.display());
         println!(
             "cargo:rustc-link-lib={}intl",
+            if is_static { "static=" } else { "" }
+        );
+    }
+
+    if let Some((dir, is_static)) = iconv_lib {
+        println!("cargo:rustc-link-search=native={}", dir.display());
+        println!(
+            "cargo:rustc-link-lib={}iconv",
             if is_static { "static=" } else { "" }
         );
     }
