@@ -228,23 +228,6 @@ jobs:
             mingw-w64-x86_64-libsystre
             make
 
-      - name: Dump header context for bindgen diagnosis
-        run: |
-          clang --version
-          gcc --version
-          echo "--- _mingw_process.h:1-40 ---"
-          sed -n '1,40p' /mingw64/include/_mingw_process.h
-          echo "--- stdlib.h:465-485 ---"
-          sed -n '465,485p' /mingw64/include/stdlib.h
-          echo "--- preprocessor defines in effect (clang) ---"
-          clang -dM -E -x c /dev/null | grep -iE "GNUC|MINGW|CLANG_VERSION|STDC_VERSION"
-          echo "--- preprocessor defines in effect (gcc) ---"
-          gcc -dM -E -x c /dev/null | grep -iE "GNUC|MINGW|STDC_VERSION"
-          echo "--- __MINGW_ATTRIB_NORETURN definition site ---"
-          grep -rn "__MINGW_ATTRIB_NORETURN" /mingw64/include/_mingw_mac.h /mingw64/include/_mingw.h 2>/dev/null
-          echo "--- surrounding context ---"
-          grep -n "__MINGW_ATTRIB_NORETURN\|__GNUC__" /mingw64/include/_mingw_mac.h | head -40
-
       - name: Test with bindgen
         run: cargo test --verbose --features bindgen
 
