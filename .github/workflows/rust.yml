@@ -228,6 +228,16 @@ jobs:
             mingw-w64-x86_64-libsystre
             make
 
+      - name: Dump header context for bindgen diagnosis
+        run: |
+          clang --version
+          echo "--- _mingw_process.h:1-40 ---"
+          sed -n '1,40p' /mingw64/include/_mingw_process.h
+          echo "--- stdlib.h:465-485 ---"
+          sed -n '465,485p' /mingw64/include/stdlib.h
+          echo "--- preprocessor defines in effect ---"
+          clang -dM -E -x c /dev/null | grep -iE "GNUC|MINGW|CLANG_VERSION|STDC_VERSION"
+
       - name: Test with bindgen
         run: cargo test --verbose --features bindgen
 
